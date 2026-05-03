@@ -1,280 +1,176 @@
 # Book Manager - Spring Boot Application
 
-## 1. Introduction
+## Introduction
 
-This project is a Spring Boot web application for managing Books and Authors. It supports creating, reading, and updating records for both entities. The application uses an H2 in-memory database, JPA for persistence, JSP pages for the views, and follows a layered architecture with separate repository, service, and controller layers.
+This is a Spring Boot web application for managing Books and Authors. It supports three operations: Create, Read and Update (no delete). The application uses an H2 in-memory database, JPA for persistence and JSP pages for the views. Repository, Service and Controller layers are separated into different packages.
 
-## 2. Entity Relationship Design
+## Entity Relationship Design
 
-The application has two entities: Author and Book.
+I picked Books and Authors as my two entities. The relation between them is One-to-Many — one author can have many books, but a book belongs to only one author.
 
-An Author has an id, name, email (unique), and country. A Book has an id, title, isbn (unique), price, and a foreign key reference to an Author.
-
-The relationship between them is One-to-Many from Author to Book. One author can write many books, but each book belongs to exactly one author. This is implemented using @OneToMany on the Author side and @ManyToOne on the Book side.
-
-**ER Diagram**
+Author has these fields: id, name, email (unique), country.
+Book has these fields: id, title, isbn (unique), price, and author (foreign key).
 
 ```
 +------------------+          +------------------+
 |     authors      |          |      books       |
 +------------------+          +------------------+
-| id (PK)          |<---+     | id (PK)          |
-| name             |    |     | title            |
-| email (UNIQUE)   |    +-----| author_id (FK)   |
+| id (PK)          | 1     N  | id (PK)          |
+| name             |----------| author_id (FK)   |
+| email (UNIQUE)   |          | title            |
 | country          |          | isbn (UNIQUE)    |
 +------------------+          | price            |
                               +------------------+
 ```
 
-Relationship: One Author has Many Books (1:N)
+In code I used `@OneToMany(mappedBy = "author")` on the Author side and `@ManyToOne` with `@JoinColumn(name = "author_id")` on the Book side.
 
-## 3. Project Structure
+## Project Structure
 
 ```
 src/main/java/com/bookmanager/
     BookManagerApplication.java
-    entity/
-        Author.java
-        Book.java
-    repository/
-        AuthorRepository.java
-        BookRepository.java
-    service/
-        AuthorService.java
-        BookService.java
-    controller/
-        HomeController.java
-        AuthorController.java
-        BookController.java
+    entity/        - Author.java, Book.java
+    repository/    - AuthorRepository.java, BookRepository.java
+    service/       - AuthorService.java, BookService.java
+    controller/    - HomeController.java, AuthorController.java, BookController.java
+
 src/main/webapp/
-    WEB-INF/views/
-        home.jsp
-        author-list.jsp
-        author-form.jsp
-        author-edit.jsp
-        book-list.jsp
-        book-form.jsp
-        book-edit.jsp
-        book-author-list.jsp
-    css/
-        style.css
+    WEB-INF/views/  - all JSP pages
+    css/style.css
+
 src/main/resources/
     application.properties
     data.sql
+
 src/test/java/com/bookmanager/
-    repository/
-        AuthorRepositoryTest.java
-        BookRepositoryTest.java
-    service/
-        AuthorServiceTest.java
-        BookServiceTest.java
+    repository/    - AuthorRepositoryTest.java, BookRepositoryTest.java
+    service/       - AuthorServiceTest.java, BookServiceTest.java
 ```
 
-## 4. Implementation Details
+## Implementation
 
-### 4.1 Entity Classes
+### Entity Classes
 
-**Author.java**
+Both classes are annotated with `@Entity` and have `@Id` with `@GeneratedValue(strategy = GenerationType.IDENTITY)` so the database auto-generates the primary key.
 
-The Author entity is annotated with @Entity and @Table(name = "authors"). The id field uses @GeneratedValue with IDENTITY strategy. The email column has a unique constraint to prevent duplicate entries. The @OneToMany annotation on the books field establishes the one-to-many relationship with cascade ALL, meaning operations on the author cascade to its books.
+For the Author class, the email column is marked unique so that two authors cannot share the same email. The list of books is mapped using `@OneToMany(mappedBy = "author", cascade = CascadeType.ALL)`.
+
+For the Book class, the ISBN is marked unique. The author field uses `@ManyToOne` with `fetch = FetchType.EAGER` so the author is loaded along with the book.
+
+### Repository Layer
+
+Both repositories extend `JpaRepository<Entity, Long>`. JpaRepository gives me save, findAll, findById and other methods for free, so I did not have to write them myself.
+
+In `BookRepository` I added a custom JPQL query that does an INNER JOIN between Book and Author:
 
 ```java
-@Entity
-@Table(name = "authors")
-public class Author {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-
-    @Column(nullable = false)
-    private String name;
-
-    @Column(nullable = false, unique = true)
-    private String email;
-
-    private String country;
-
-    @OneToMany(mappedBy = "author", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private List<Book> books = new ArrayList<>();
+@Query("SELECT b.title, b.isbn, b.price, a.name, a.email FROM Book b INNER JOIN b.author a")
+List<Object[]> findBooksWithAuthors();
 ```
 
-**Book.java**
+It returns a list of Object arrays where each array contains the book title, isbn, price, author name and author email.
 
-The Book entity uses @ManyToOne with EAGER fetch to load the associated author whenever a book is fetched. The @JoinColumn annotation specifies author_id as the foreign key column. The isbn field has a unique constraint.
+### Service Layer
 
-```java
-@Entity
-@Table(name = "books")
-public class Book {
+The services are simple classes annotated with `@Service` that wrap the repository calls. Methods include `getAllAuthors`, `getAuthorById`, `saveAuthor`, `updateAuthor`, and the same set for Books, plus `getBooksWithAuthors` which calls the custom query.
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+### Controller Layer
 
-    @Column(nullable = false)
-    private String title;
+Controllers are annotated with `@Controller` and use `@RequestMapping` to group the URLs.
 
-    @Column(nullable = false, unique = true)
-    private String isbn;
+For the AuthorController:
+- `GET /authors` - shows the list of all authors
+- `GET /authors/new` - shows the form to add a new author
+- `POST /authors/save` - saves the new author
+- `GET /authors/edit/{id}` - shows the edit form
+- `POST /authors/update` - updates the author
 
-    private Double price;
+The BookController works the same way, plus it has a `/books/with-authors` endpoint which calls the inner join query and shows the results.
 
-    @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "author_id", nullable = false)
-    private Author author;
+For exception handling, I wrapped the save/update calls in a try-catch block. If a `DataIntegrityViolationException` is thrown (for example when the email or ISBN already exists), the user is redirected back to the form with an error message using flash attributes.
+
+### View Layer
+
+The JSP pages are kept inside `WEB-INF/views/` so they cannot be opened directly from the browser. The view resolver in application.properties maps view names to these files:
+
+```
+spring.mvc.view.prefix=/WEB-INF/views/
+spring.mvc.view.suffix=.jsp
 ```
 
-### 4.2 Repository Layer
+I used JSTL core taglib (`<c:forEach>`, `<c:if>`) to loop over data and show alert messages. Expression Language `${...}` is used to display values from the model.
 
-**AuthorRepository.java** extends JpaRepository, which gives us built-in methods like save(), findAll(), findById(), and deleteById() without writing any implementation.
+Pages:
+- home.jsp - landing page with links to Authors, Books and the join report
+- author-list.jsp / book-list.jsp - tables that display all records
+- author-form.jsp / book-form.jsp - forms for adding new records
+- author-edit.jsp / book-edit.jsp - forms for updating existing records (pre-filled)
+- book-author-list.jsp - shows the inner join result
 
-**BookRepository.java** also extends JpaRepository and includes a custom JPQL query method that performs an inner join between the books and authors tables:
+The book form has a `<select>` dropdown that loads all authors so the user can pick one. CSS styling is in `style.css`.
 
-```java
-@Repository
-public interface BookRepository extends JpaRepository<Book, Long> {
+### Database Population
 
-    @Query("SELECT b.title, b.isbn, b.price, a.name, a.email FROM Book b INNER JOIN b.author a")
-    List<Object[]> findBooksWithAuthors();
-}
-```
+The file `src/main/resources/data.sql` inserts 10 authors and 10 books on startup. To make this work I had to add `spring.jpa.defer-datasource-initialization=true` in application.properties — otherwise Spring tries to run the SQL before Hibernate creates the tables.
 
-This query returns an array of objects for each row, containing the book title, isbn, price, author name, and author email. The INNER JOIN ensures only books that have a matching author are returned.
+## CRUD Operations
 
-### 4.3 Service Layer
+### Create
+Click "Add New Author" or "Add New Book", fill the form and submit. If the email or ISBN already exists the form shows an error and the user can fix and resubmit.
 
-**AuthorService.java** provides methods for getAllAuthors(), getAuthorById(), saveAuthor(), and updateAuthor(). Each method delegates to the AuthorRepository.
+### Read
+Authors and Books pages show the data in tables. The "Books with Authors" page shows the inner join result.
 
-**BookService.java** provides getAllBooks(), getBookById(), saveBook(), updateBook(), and getBooksWithAuthors(). The getBooksWithAuthors() method calls the custom repository query.
+### Update
+Click "Edit" next to any row, modify the fields and click Update. The form has a hidden input with the id, and the controller calls `repository.save()` which updates the existing row because the id is already set.
 
-Both services are annotated with @Service and use @Autowired for dependency injection.
+## Testing
 
-### 4.4 Controller Layer
+I wrote unit tests for the repository and service layers.
 
-**AuthorController.java** handles HTTP requests at the /authors path:
-- GET /authors returns the list of all authors
-- GET /authors/new shows the add form
-- POST /authors/save handles form submission and catches DataIntegrityViolationException for duplicate emails
-- GET /authors/edit/{id} shows the edit form with pre-filled data
-- POST /authors/update handles the update and catches integrity violations
+Repository tests use `@DataJpaTest` which sets up an in-memory H2 database for testing only. The tests check save, findAll, findById, update and the custom inner join query.
 
-**BookController.java** handles HTTP requests at the /books path:
-- GET /books returns the list of all books
-- GET /books/new shows the add form with an author dropdown
-- POST /books/save takes the authorId as a separate request parameter, looks up the Author, sets it on the Book, and saves
-- GET /books/edit/{id} shows the edit form with the current author pre-selected
-- POST /books/update handles the update similarly to save
-- GET /books/with-authors displays the inner join results
+Service tests use Mockito with `@Mock` for the repository and `@InjectMocks` for the service. They check that the service methods call the repository correctly and return the expected data.
 
-Exception handling is done using try-catch blocks around the save/update calls. If a DataIntegrityViolationException is thrown (for example, duplicate ISBN or email), the user is redirected back to the form with an error message using flash attributes.
-
-### 4.5 View Layer
-
-The JSP pages use JSTL core taglib for iteration and conditional rendering. Expression Language (EL) is used to bind model attributes to the view. Each page includes a navigation bar for easy access to all sections of the application.
-
-Key pages:
-- **home.jsp** has three cards linking to Authors, Books, and the Join Report
-- **author-list.jsp** and **book-list.jsp** display data in tables with edit buttons
-- **author-form.jsp** and **book-form.jsp** have input fields for creating new records. The book form includes a dropdown to select an author
-- **author-edit.jsp** and **book-edit.jsp** pre-populate fields with existing data using EL expressions
-- **book-author-list.jsp** shows the inner join results with book and author data side by side
-
-All pages are styled using style.css which provides consistent styling for the navigation bar, tables, forms, buttons, and alert messages.
-
-### 4.6 Database Population
-
-The data.sql file in src/main/resources runs automatically on startup (using spring.jpa.defer-datasource-initialization=true). It inserts 10 authors and 10 books with proper foreign key references between them.
-
-## 5. Create Operation
-
-To add a new author:
-1. Click "Add New Author" on the Authors page
-2. Fill in the name, email, and country fields
-3. Click "Save Author"
-
-If the email already exists in the database, an error message is shown and the user stays on the form.
-
-To add a new book:
-1. Click "Add New Book" on the Books page
-2. Fill in the title, ISBN, and price
-3. Select an author from the dropdown
-4. Click "Save Book"
-
-If the ISBN already exists, an error message is shown.
-
-## 6. Read Operation
-
-The author list page shows all authors with their ID, name, email, and country in a table. The book list page shows all books with their title, ISBN, price, and associated author name.
-
-The "Books with Authors" page displays the results of the custom inner join query, showing book title, ISBN, price, author name, and author email together.
-
-## 7. Update Operation
-
-To update an author:
-1. Click the "Edit" button next to any author in the list
-2. Modify the fields as needed
-3. Click "Update Author"
-
-To update a book:
-1. Click "Edit" next to any book
-2. Change the title, ISBN, price, or select a different author
-3. Click "Update Book"
-
-The edit forms use hidden input fields to pass the entity ID, and the controller uses the same save() method from JpaRepository which performs an update when the entity already has an ID.
-
-## 8. Testing
-
-The project includes 20 unit tests across 4 test classes:
-
-**Repository Tests (using @DataJpaTest with H2)**
-- AuthorRepositoryTest: Tests save, findAll, findById, and update operations
-- BookRepositoryTest: Tests save, findAll, findById, update, and the custom findBooksWithAuthors query
-
-**Service Tests (using Mockito)**
-- AuthorServiceTest: Tests getAllAuthors, getAuthorById, getAuthorById with non-existent ID, saveAuthor, and updateAuthor. Uses @Mock for the repository and @InjectMocks for the service
-- BookServiceTest: Tests getAllBooks, getBookById, getBookById with non-existent ID, saveBook, updateBook, and getBooksWithAuthors
-
-All 20 tests pass successfully:
+There are 20 tests in total and all of them pass:
 
 ```
 Tests run: 20, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
-## 9. How to Run
-
-Prerequisites: Java 17 and Maven installed.
+## How to Run
 
 ```
 mvn spring-boot:run
 ```
 
-Then open http://localhost:8080 in a browser.
+Then open http://localhost:8080 in the browser.
 
-To run tests:
-
+For tests:
 ```
 mvn test
 ```
 
-## 10. Challenges Faced
+H2 console (for checking the database) is available at http://localhost:8080/h2-console with JDBC URL `jdbc:h2:mem:bookdb`.
 
-The first issue was getting JSP to work with Spring Boot. Spring Boot defaults to Thymeleaf, so I had to add the tomcat-embed-jasper and jstl dependencies, and configure the view resolver prefix and suffix in application.properties.
+## Challenges Faced
 
-Another challenge was handling the author selection in the book form. Since the form sends the author ID as a plain request parameter, the controller needs to look up the Author entity separately and set it on the Book object before saving. Direct binding of nested objects through the form was not straightforward.
+1. JSP did not work at first because Spring Boot defaults to Thymeleaf. I had to add the `tomcat-embed-jasper` and `jstl` dependencies in pom.xml and set the view prefix/suffix in application.properties.
 
-The data.sql file was not running initially because Hibernate creates tables after Spring tries to run the SQL script. Setting spring.jpa.defer-datasource-initialization to true fixed this by making the script run after Hibernate finishes creating the schema.
+2. The `data.sql` file was not running at first — the tables were not yet created when Spring tried to insert. Setting `spring.jpa.defer-datasource-initialization=true` fixed it.
 
-For testing, the @DataJpaTest annotation uses its own H2 database and rolls back transactions after each test, so the tests do not interfere with each other. I created a separate application.properties in src/test/resources with spring.sql.init.mode=never to prevent the data.sql from running during tests.
+3. For the book form, I could not directly bind the author object from the form. I had to send the authorId as a separate request parameter, look up the Author in the controller and set it on the Book before saving.
 
-## 11. Technologies Used
+4. For tests, the `data.sql` was being run during repository tests and causing duplicate inserts. I added a separate `application.properties` in `src/test/resources` with `spring.sql.init.mode=never` to disable it during testing.
+
+## Technologies Used
 
 - Java 17
 - Spring Boot 2.7.18
 - Spring Data JPA
 - H2 Database
-- JSP with JSTL
+- JSP + JSTL
+- JUnit 5 + Mockito
 - Maven
-- JUnit 5
-- Mockito
