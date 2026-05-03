@@ -1,0 +1,21 @@
+INSERT INTO authors (name, email, country) VALUES ('George Orwell', 'george@mail.com', 'United Kingdom');
+INSERT INTO authors (name, email, country) VALUES ('Harper Lee', 'harper@mail.com', 'United States');
+INSERT INTO authors (name, email, country) VALUES ('F. Scott Fitzgerald', 'scott@mail.com', 'United States');
+INSERT INTO authors (name, email, country) VALUES ('Jane Austen', 'jane@mail.com', 'United Kingdom');
+INSERT INTO authors (name, email, country) VALUES ('Mark Twain', 'mark@mail.com', 'United States');
+INSERT INTO authors (name, email, country) VALUES ('Leo Tolstoy', 'leo@mail.com', 'Russia');
+INSERT INTO authors (name, email, country) VALUES ('Charles Dickens', 'charles@mail.com', 'United Kingdom');
+INSERT INTO authors (name, email, country) VALUES ('Ernest Hemingway', 'ernest@mail.com', 'United States');
+INSERT INTO authors (name, email, country) VALUES ('Gabriel Garcia Marquez', 'gabriel@mail.com', 'Colombia');
+INSERT INTO authors (name, email, country) VALUES ('Fyodor Dostoevsky', 'fyodor@mail.com', 'Russia');
+
+INSERT INTO books (title, isbn, price, author_id) VALUES ('1984', '978-0451524935', 9.99, 1);
+INSERT INTO books (title, isbn, price, author_id) VALUES ('Animal Farm', '978-0451526342', 7.99, 1);
+INSERT INTO books (title, isbn, price, author_id) VALUES ('To Kill a Mockingbird', '978-0061120084', 12.99, 2);
+INSERT INTO books (title, isbn, price, author_id) VALUES ('The Great Gatsby', '978-0743273565', 10.99, 3);
+INSERT INTO books (title, isbn, price, author_id) VALUES ('Pride and Prejudice', '978-0141439518', 8.99, 4);
+INSERT INTO books (title, isbn, price, author_id) VALUES ('Adventures of Huckleberry Finn', '978-0486280615', 6.99, 5);
+INSERT INTO books (title, isbn, price, author_id) VALUES ('War and Peace', '978-0199232765', 14.99, 6);
+INSERT INTO books (title, isbn, price, author_id) VALUES ('A Tale of Two Cities', '978-0141439600', 9.49, 7);
+INSERT INTO books (title, isbn, price, author_id) VALUES ('The Old Man and the Sea', '978-0684801223', 11.99, 8);
+INSERT INTO books (title, isbn, price, author_id) VALUES ('One Hundred Years of Solitude', '978-0060883287', 13.49, 9);
